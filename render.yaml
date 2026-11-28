@@ -1,0 +1,13 @@
+# Blueprint dla Render.com - po podlaczeniu repo Render sam utworzy usluge wg tego pliku.
+services:
+  - type: web
+    name: anarchia-license
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    # Liste graczy mozesz ustawic tutaj albo w panelu (Environment -> LICENSES).
+    # envVars:
+    #   - key: LICENSES
+    #     value: |
+    #       Nick1;true
+    #       Nick2;false
