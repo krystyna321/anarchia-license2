@@ -1,6 +1,0 @@
-# Lista licencji. Jedna linia na gracza:
-#   Nick;true    -> aktywna
-#   Nick;false   -> zablokowana
-# Zamiast tego pliku mozesz tez uzyc zmiennej srodowiskowej LICENSES w panelu hostingu.
-# Przyklad (odkomentuj i zmien nick):
-# TwojNick;true
