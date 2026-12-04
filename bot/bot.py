@@ -208,18 +208,9 @@ def real_inviter(guild: discord.Guild, code: str, who):
     return guild.get_member(int(uid)) or client.get_user(int(uid)) or who
 
 
-# Ostatni numer nadany w powitaniu. Licznik tylko rośnie – każda kolejna osoba dostaje
-# następny numer, nawet jeśli ktoś w międzyczasie wyszedł (member_count wtedy stał w miejscu).
-JOIN_COUNT_START = int(os.getenv("JOIN_COUNT_START", "11"))   # tyle osób powitano przed licznikiem
-
-
-def next_join_number(guild: discord.Guild) -> int:
-    key = str(guild.id)
-    last = invite_map["joins"].get(key, JOIN_COUNT_START)
-    n = max(last + 1, guild.member_count or 0)
-    invite_map["joins"][key] = n
-    save_invite_map()
-    return n
+def people_count(guild: discord.Guild) -> int:
+    """Ile osób (bez botów) jest teraz na serwerze – to numer nowej osoby w powitaniu."""
+    return sum(1 for m in guild.members if not m.bot)
 
 
 def carried_uses(user_id: int) -> int:
@@ -1436,7 +1427,7 @@ async def on_member_join(member: discord.Member):
     channel = await get_welcome_channel(guild)
     if channel is None:
         return
-    join_no = next_join_number(guild)
+    join_no = people_count(guild)
 
     embed = discord.Embed(
         title="👋 Nowa osoba na serwerze!",
@@ -1468,6 +1459,24 @@ async def on_member_join(member: discord.Member):
         await channel.send(embed=embed, file=file)
     else:
         await channel.send(embed=embed)
+
+
+@client.event
+async def on_member_remove(member: discord.Member):
+    """Ktoś wyszedł – kasujemy jego powitanie, żeby numeracja w powitalni się zgadzała."""
+    if member.bot:
+        return
+    channel = await get_welcome_channel(member.guild)
+    if channel is None:
+        return
+    try:
+        async for msg in channel.history(limit=500):
+            if msg.author == member.guild.me and any(
+                    member.mention in (e.description or "") for e in msg.embeds):
+                await msg.delete()
+                print(f"[{member.guild.name}] Usunięto powitanie {member} (wyszedł z serwera)")
+    except discord.HTTPException as e:
+        print(f"[{member.guild.name}] Nie mogę usunąć powitania {member}: {e}")
 
 
 # --- BLOKADA GIFÓW W TICKETACH -----------------------------------------------------
