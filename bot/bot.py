@@ -409,6 +409,7 @@ CONFIG_PRICE_CHANNEL = os.getenv("CONFIG_PRICE_CHANNEL", "⚙️・cena-configu"
 PAYMENT_CHANNEL = os.getenv("PAYMENT_CHANNEL", "💳・metody-płatności")
 LEGIT_CHANNEL = os.getenv("LEGIT_CHANNEL", "🤝・legit-checki")
 INVITES_CHANNEL = os.getenv("INVITES_CHANNEL", "🎁・za-zaproszenia")
+SCAN_CHANNEL = os.getenv("SCAN_CHANNEL", "🛡️・skan-moda")
 
 
 async def setup_client_zone(guild: discord.Guild):
@@ -448,6 +449,11 @@ async def setup_client_zone(guild: discord.Guild):
             guild.me: bot_ow,
         }),
         INVITES_CHANNEL: ("Nagrody za zaproszenia 🎁", {
+            guild.default_role: hidden,
+            **({ver: readonly} if ver else {}),
+            guild.me: bot_ow,
+        }),
+        SCAN_CHANNEL: ("Skan moda – mod jest bezpieczny 🛡️", {
             guild.default_role: hidden,
             **({ver: readonly} if ver else {}),
             guild.me: bot_ow,
@@ -1146,7 +1152,7 @@ async def setup_categories(guild: discord.Guild):
         (INFO_CATEGORY, [VERIFY_CHANNEL, CHANNEL_NAME, *READONLY_CHANNELS]),
         (HELP_CATEGORY, [TICKET_PANEL_CHANNEL]),
         (TEXT_CATEGORY, list(OPEN_CHANNELS)),
-        (CLIENT_CATEGORY, [PRICE_CHANNEL, CONFIG_PRICE_CHANNEL, PAYMENT_CHANNEL, INVITES_CHANNEL, LEGIT_CHANNEL, PROOFS_CHANNEL]),
+        (CLIENT_CATEGORY, [PRICE_CHANNEL, CONFIG_PRICE_CHANNEL, PAYMENT_CHANNEL, INVITES_CHANNEL, SCAN_CHANNEL, LEGIT_CHANNEL, PROOFS_CHANNEL]),
         (KOSMO_CATEGORY, list(KOSMO_CHANNELS)),
         (VOICE_CATEGORY, []),
     ]
