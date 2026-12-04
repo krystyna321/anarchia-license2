@@ -1142,8 +1142,37 @@ OPEN_CHANNELS = {
     SUGGEST_CHANNEL: "Napisz, co warto dodać do Auto Rynku 💡",
     os.getenv("TYRKA_CHANNEL", "⛏️・tyrka"): "Pochwal się swoją tyrką ⛏️",
     os.getenv("MEMES_CHANNEL", "😂・memy"): "Wrzucaj memy 😂",
-    os.getenv("TIKTOK_CHANNEL", "🎵・tiktoki"): "Wrzucaj tiktoki 🎵",
+    os.getenv("TIKTOK_CHANNEL", "🎵・tiktoki"): "Tiktoki od administracji 🎵",
 }
+TIKTOK_CHANNEL = os.getenv("TIKTOK_CHANNEL", "🎵・tiktoki")
+
+
+async def setup_tiktok_channel(guild: discord.Guild):
+    """Tiktoki: widzą wszyscy zweryfikowani, piszą tylko Chat-Mod i admini."""
+    ch = discord.utils.get(guild.text_channels, name=TIKTOK_CHANNEL)
+    ver = discord.utils.get(guild.roles, name=VERIFY_ROLE)
+    if ch is None or ver is None:
+        return
+    write = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True,
+                                        attach_files=True, embed_links=True)
+    overwrites = {
+        guild.default_role: discord.PermissionOverwrite(view_channel=False),
+        ver: discord.PermissionOverwrite(view_channel=True, send_messages=False, read_message_history=True,
+                                         add_reactions=True, create_public_threads=False,
+                                         create_private_threads=False, send_messages_in_threads=False),
+        guild.me: write,
+    }
+    for name in (MOD_ROLE, ADMIN_ROLE):
+        role = discord.utils.get(guild.roles, name=name)
+        if role:
+            overwrites[role] = write
+    if ch.overwrites != overwrites:
+        try:
+            await ch.edit(overwrites=overwrites, topic=OPEN_CHANNELS[TIKTOK_CHANNEL],
+                          reason="Tiktoki: piszą tylko Chat-Mod i admini")
+            print(f"[{guild.name}] Ustawiono uprawnienia #{TIKTOK_CHANNEL}")
+        except discord.HTTPException as e:
+            print(f"[{guild.name}] Nie mogę ustawić uprawnień #{TIKTOK_CHANNEL}: {e}")
 
 
 async def setup_categories(guild: discord.Guild):
@@ -1332,6 +1361,7 @@ async def on_ready():
         await setup_rules(guild)
         await setup_verification(guild)
         await setup_categories(guild)
+        await setup_tiktok_channel(guild)
         try:
             for inv in await guild.invites():
                 await fix_hidden_invite(guild, inv)
