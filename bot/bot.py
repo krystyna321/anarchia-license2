@@ -101,9 +101,10 @@ def load_invite_map() -> dict:
     try:
         with open(INVITE_MAP_FILE, encoding="utf-8") as f:
             data = json.load(f)
-        return {"codes": data.get("codes", {}), "carried": data.get("carried", {})}
+        return {"codes": data.get("codes", {}), "carried": data.get("carried", {}),
+                "joins": data.get("joins", {})}
     except (OSError, ValueError):
-        return {"codes": {}, "carried": {}}
+        return {"codes": {}, "carried": {}, "joins": {}}
 
 
 def save_invite_map():
@@ -153,6 +154,8 @@ async def restore_invite_map(guild: discord.Guild):
                 for key in ("codes", "carried"):
                     for k, v in data.get(key, {}).items():
                         invite_map[key].setdefault(k, v)
+                for k, v in data.get("joins", {}).items():
+                    invite_map["joins"][k] = max(v, invite_map["joins"].get(k, 0))
                 with open(INVITE_MAP_FILE, "w", encoding="utf-8") as f:
                     json.dump(invite_map, f, indent=1)
                 print(f"[{guild.name}] Wczytano kopię zaproszeń z #{DATA_CHANNEL}")
@@ -203,6 +206,20 @@ def real_inviter(guild: discord.Guild, code: str, who):
     if uid is None:
         return who
     return guild.get_member(int(uid)) or client.get_user(int(uid)) or who
+
+
+# Ostatni numer nadany w powitaniu. Licznik tylko rośnie – każda kolejna osoba dostaje
+# następny numer, nawet jeśli ktoś w międzyczasie wyszedł (member_count wtedy stał w miejscu).
+JOIN_COUNT_START = int(os.getenv("JOIN_COUNT_START", "11"))   # tyle osób powitano przed licznikiem
+
+
+def next_join_number(guild: discord.Guild) -> int:
+    key = str(guild.id)
+    last = invite_map["joins"].get(key, JOIN_COUNT_START)
+    n = max(last + 1, guild.member_count or 0)
+    invite_map["joins"][key] = n
+    save_invite_map()
+    return n
 
 
 def carried_uses(user_id: int) -> int:
@@ -1419,6 +1436,7 @@ async def on_member_join(member: discord.Member):
     channel = await get_welcome_channel(guild)
     if channel is None:
         return
+    join_no = next_join_number(guild)
 
     embed = discord.Embed(
         title="👋 Nowa osoba na serwerze!",
@@ -1430,7 +1448,7 @@ async def on_member_join(member: discord.Member):
     try:
         avatar_bytes = await member.display_avatar.replace(format="png", size=256).read()
         img = await asyncio.to_thread(make_welcome_image, avatar_bytes, member.display_name,
-                                      guild.member_count or 0, member.id)
+                                      join_no, member.id)
         file = discord.File(img, filename="powitanie.png")
         embed.set_image(url="attachment://powitanie.png")
     except Exception as e:
@@ -1445,7 +1463,7 @@ async def on_member_join(member: discord.Member):
     else:
         embed.add_field(name="Zaprosił(a)", value="nie udało się ustalić", inline=True)
 
-    embed.set_footer(text=f"Jesteś {guild.member_count}. osobą na serwerze")
+    embed.set_footer(text=f"Jesteś {join_no}. osobą na serwerze")
     if file:
         await channel.send(embed=embed, file=file)
     else:
