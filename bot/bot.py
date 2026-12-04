@@ -1136,6 +1136,7 @@ OPEN_CHANNELS = {
     SUGGEST_CHANNEL: "Napisz, co warto dodać do Auto Rynku 💡",
     os.getenv("TYRKA_CHANNEL", "⛏️・tyrka"): "Pochwal się swoją tyrką ⛏️",
     os.getenv("MEMES_CHANNEL", "😂・memy"): "Wrzucaj memy 😂",
+    os.getenv("TIKTOK_CHANNEL", "🎵・tiktoki"): "Wrzucaj tiktoki 🎵",
 }
 
 
