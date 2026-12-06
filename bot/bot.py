@@ -226,59 +226,6 @@ async def snapshot_invites(guild: discord.Guild):
     return {i.code: (i.uses or 0, real_inviter(guild, i.code, i.inviter)) for i in invites}
 
 
-async def fix_hidden_invite(guild: discord.Guild, invite: discord.Invite):
-    """Zaproszenie na kanał, którego nie widzi @everyone, pokazuje się nowym osobom jako
-    'wygasłe'. Robimy takie samo zaproszenie na kanał weryfikacji i usuwamy stare."""
-    ch = guild.get_channel(invite.channel.id) if invite.channel else None
-    if ch is None or ch.permissions_for(guild.default_role).view_channel:
-        return
-    target = discord.utils.get(guild.text_channels, name=VERIFY_CHANNEL)
-    if target is None or not target.permissions_for(guild.default_role).view_channel:
-        return
-    owner = real_inviter(guild, invite.code, invite.inviter)
-    try:
-        new = await target.create_invite(max_age=invite.max_age if 0 < (invite.max_age or 0) <= 604800 else 0, max_uses=invite.max_uses or 0,
-                                         temporary=bool(invite.temporary), unique=True,
-                                         reason=f"Podmiana zaproszenia {invite.code} ({owner})")
-    except discord.HTTPException as e:
-        print(f"[{guild.name}] Nie mogę zrobić zaproszenia na #{target.name}: {e}")
-        return
-    if owner:
-        invite_map["codes"][new.code] = str(owner.id)
-        if invite.uses:
-            invite_map["carried"][str(owner.id)] = carried_uses(owner.id) + invite.uses
-    invite_map["codes"].pop(invite.code, None)
-    save_invite_map()
-    cache = invite_cache.setdefault(guild.id, {})
-    cache[new.code] = (0, owner)
-    cache.pop(invite.code, None)
-    try:
-        await invite.delete(reason="Prowadziło na ukryty kanał – podmienione")
-    except discord.HTTPException as e:
-        print(f"[{guild.name}] Nie mogę usunąć zaproszenia {invite.code}: {e}")
-    print(f"[{guild.name}] Podmieniono zaproszenie {invite.code} (#{ch.name}) -> {new.code} dla {owner}")
-    await send_new_invite(guild, ch, owner, invite.code, new.url)
-
-
-async def send_new_invite(guild: discord.Guild, ch, owner, old_code: str, new_url: str):
-    """Stary link przestał działać – autor musi dostać nowy, inaczej kolega zobaczy 'zaproszenie nieprawidłowe'."""
-    if owner is None or getattr(owner, "bot", False):
-        return
-    text = (f"🔗 Twój link `discord.gg/{old_code}` prowadził na kanał niewidoczny dla nowych osób, "
-            f"więc nie działa. **Wyślij znajomym ten link:**\n{new_url}")
-    try:
-        await owner.send(text)
-        return
-    except discord.HTTPException:
-        pass
-    # zablokowane DM – piszemy na kanale, na którym robił zaproszenie (on go widzi)
-    try:
-        await ch.send(f"{owner.mention} {text}", delete_after=300,
-                      allowed_mentions=discord.AllowedMentions(users=True))
-    except discord.HTTPException as e:
-        print(f"[{guild.name}] Nie mogę przekazać nowego linku {owner}: {e}")
-
-
 async def get_vanity_uses(guild: discord.Guild):
     if "VANITY_URL" not in guild.features:
         return None
@@ -736,7 +683,7 @@ async def gate_channels(guild: discord.Guild, ver: discord.Role):
 
 async def allow_invites_everywhere(guild: discord.Guild, ver: discord.Role):
     """Każdy (bez wyjątku) może robić zaproszenia na każdym kanale. Linki na kanały ukryte
-    przed niezweryfikowanymi bot i tak podmienia na kanał weryfikacji (fix_hidden_invite)."""
+    przed niezweryfikowanymi i tak działają (Discord wpuszcza na serwer, sprawdzone)."""
     for r in (guild.default_role, ver):
         if r.permissions.create_instant_invite or r >= guild.me.top_role:
             continue
@@ -1416,11 +1363,6 @@ async def on_ready():
         await setup_verification(guild)
         await setup_categories(guild)
         await setup_tiktok_channel(guild)
-        try:
-            for inv in await guild.invites():
-                await fix_hidden_invite(guild, inv)
-        except discord.HTTPException as e:
-            print(f"[{guild.name}] Nie mogę sprawdzić zaproszeń: {e}")
 
 
 @client.event
@@ -1433,9 +1375,6 @@ async def on_guild_join(guild: discord.Guild):
 @client.event
 async def on_invite_create(invite: discord.Invite):
     invite_cache.setdefault(invite.guild.id, {})[invite.code] = (invite.uses or 0, invite.inviter)
-    guild = client.get_guild(invite.guild.id)
-    if guild:
-        await fix_hidden_invite(guild, invite)
 
 
 @client.event
