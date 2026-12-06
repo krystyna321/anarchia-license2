@@ -257,6 +257,26 @@ async def fix_hidden_invite(guild: discord.Guild, invite: discord.Invite):
     except discord.HTTPException as e:
         print(f"[{guild.name}] Nie mogę usunąć zaproszenia {invite.code}: {e}")
     print(f"[{guild.name}] Podmieniono zaproszenie {invite.code} (#{ch.name}) -> {new.code} dla {owner}")
+    await send_new_invite(guild, ch, owner, invite.code, new.url)
+
+
+async def send_new_invite(guild: discord.Guild, ch, owner, old_code: str, new_url: str):
+    """Stary link przestał działać – autor musi dostać nowy, inaczej kolega zobaczy 'zaproszenie nieprawidłowe'."""
+    if owner is None or getattr(owner, "bot", False):
+        return
+    text = (f"🔗 Twój link `discord.gg/{old_code}` prowadził na kanał niewidoczny dla nowych osób, "
+            f"więc nie działa. **Wyślij znajomym ten link:**\n{new_url}")
+    try:
+        await owner.send(text)
+        return
+    except discord.HTTPException:
+        pass
+    # zablokowane DM – piszemy na kanale, na którym robił zaproszenie (on go widzi)
+    try:
+        await ch.send(f"{owner.mention} {text}", delete_after=300,
+                      allowed_mentions=discord.AllowedMentions(users=True))
+    except discord.HTTPException as e:
+        print(f"[{guild.name}] Nie mogę przekazać nowego linku {owner}: {e}")
 
 
 async def get_vanity_uses(guild: discord.Guild):
