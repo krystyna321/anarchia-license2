@@ -258,10 +258,17 @@ async def fix_hidden_invite(guild: discord.Guild, invite: discord.Invite):
         print(f"[{guild.name}] Nie mogę usunąć zaproszenia {invite.code}: {e}")
     print(f"[{guild.name}] Podmieniono zaproszenie {invite.code} (#{ch.name}) -> {new.code} dla {owner}")
     if owner and not owner.bot:
+        text = (f"🔗 Zaproszenie **{invite.code}** prowadziło na ukryty kanał (np. ticket), więc nowym "
+                f"osobom pokazywałoby się jako wygasłe. **Wyślij znajomym ten link** – od razu trafią "
+                f"na weryfikację, a zaproszenie dalej liczy się Tobie:\n{new.url}")
+        # na kanale, z którego zrobiono zaproszenie (np. ticket) – widać od razu, nawet przy zablokowanym DM
         try:
-            await owner.send(f"🔗 Twoje zaproszenie **{invite.code}** prowadziło na ukryty kanał, więc nowym "
-                             f"osobom pokazywało się jako wygasłe. Używaj tego linku – zaproszenia dalej "
-                             f"liczą się Tobie:\n{new.url}")
+            await ch.send(f"{owner.mention} {text}", delete_after=600,
+                          allowed_mentions=discord.AllowedMentions(users=[owner]))
+        except discord.HTTPException:
+            pass
+        try:
+            await owner.send(text)
         except discord.HTTPException:
             pass
 
