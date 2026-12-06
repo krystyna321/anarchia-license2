@@ -261,14 +261,10 @@ async def fix_hidden_invite(guild: discord.Guild, invite: discord.Invite):
         text = (f"🔗 Zaproszenie **{invite.code}** prowadziło na ukryty kanał (np. ticket), więc nowym "
                 f"osobom pokazywałoby się jako wygasłe. **Wyślij znajomym ten link** – od razu trafią "
                 f"na weryfikację, a zaproszenie dalej liczy się Tobie:\n{new.url}")
-        # na kanale, z którego zrobiono zaproszenie (np. ticket) – widać od razu, nawet przy zablokowanym DM
+        # tylko na kanale, z którego zrobiono zaproszenie (bez pisania na PV); znika po 10 min
         try:
             await ch.send(f"{owner.mention} {text}", delete_after=600,
                           allowed_mentions=discord.AllowedMentions(users=[owner]))
-        except discord.HTTPException:
-            pass
-        try:
-            await owner.send(text)
         except discord.HTTPException:
             pass
 
@@ -728,6 +724,37 @@ async def gate_channels(guild: discord.Guild, ver: discord.Role):
         print(f"[{guild.name}] Ukryto {n} kanałów/kategorii przed niezweryfikowanymi")
 
 
+async def limit_invites_to_verify(guild: discord.Guild, ver: discord.Role):
+    """Zabiera rolom (poza adminami) prawo do zaproszeń na całym serwerze – zostaje ono tylko
+    na kanale weryfikacji. Discord robi wtedy zaproszenie właśnie tam, więc link zawsze działa."""
+    for r in guild.roles:
+        if (r.managed or r.permissions.administrator or r >= guild.me.top_role
+                or not r.permissions.create_instant_invite):
+            continue
+        perms = discord.Permissions(r.permissions.value)
+        perms.create_instant_invite = False
+        try:
+            await r.edit(permissions=perms, reason="Zaproszenia tylko z kanału weryfikacji")
+            print(f"[{guild.name}] Rola {r.name}: zaproszenia tylko z #{VERIFY_CHANNEL}")
+        except discord.HTTPException as e:
+            print(f"[{guild.name}] Nie mogę zmienić roli {r.name}: {e}")
+    # kanały, które same dają prawo do zaproszeń (poza weryfikacją) – zdejmujemy to
+    for ch in guild.channels:
+        if ch.name == VERIFY_CHANNEL:
+            continue
+        ow = dict(ch.overwrites)
+        changed = False
+        for target, o in ow.items():
+            if o.create_instant_invite and not (isinstance(target, discord.Role) and target.permissions.administrator):
+                o.create_instant_invite = None
+                changed = True
+        if changed:
+            try:
+                await ch.edit(overwrites=ow, reason="Zaproszenia tylko z kanału weryfikacji")
+            except discord.HTTPException as e:
+                print(f"[{guild.name}] Nie mogę zmienić uprawnień #{ch.name}: {e}")
+
+
 VERIFY_TEXT = ("Kliknij przycisk poniżej, żeby się zweryfikować i zobaczyć resztę serwera.\n\n"
                "Klikając, akceptujesz regulamin serwera 📜")
 
@@ -739,12 +766,14 @@ async def setup_verification(guild: discord.Guild):
     # zweryfikowani mogą pisać i rozmawiać (kanały tylko do czytania mają własne blokady)
     perms = discord.Permissions(ver.permissions.value)
     perms.update(**VERIFIED_PERMS)
+    perms.create_instant_invite = False   # zaproszenia tylko z kanału weryfikacji (niżej)
     if perms != ver.permissions:
         try:
             await ver.edit(permissions=perms, reason="Uprawnienia zweryfikowanych")
             print(f"[{guild.name}] Ustawiono uprawnienia roli {VERIFY_ROLE}")
         except discord.HTTPException as e:
             print(f"[{guild.name}] Nie mogę ustawić uprawnień roli {VERIFY_ROLE}: {e}")
+    await limit_invites_to_verify(guild, ver)
     try:
         ch = discord.utils.get(guild.text_channels, name=VERIFY_CHANNEL)
         # tylko przycisk – żadnego pisania, wątków, plików, komend ani reakcji
@@ -754,8 +783,11 @@ async def setup_verification(guild: discord.Guild):
                         send_voice_messages=False, send_polls=False, mention_everyone=False)
         overwrites = {
             guild.default_role: discord.PermissionOverwrite(view_channel=True, read_message_history=True,
-                                                            **no_write),
-            ver: discord.PermissionOverwrite(view_channel=False),   # po weryfikacji kanał znika
+                                                            create_instant_invite=True, **no_write),
+            # zweryfikowani też widzą ten kanał – tylko z niego da się robić zaproszenia,
+            # więc każdy link prowadzi na weryfikację i działa
+            ver: discord.PermissionOverwrite(view_channel=True, read_message_history=True,
+                                             create_instant_invite=True, **no_write),
             guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, embed_links=True),
         }
         # pozostałe role (np. rola dla nowych, KOSMO) też nie mogą tu pisać
@@ -763,7 +795,7 @@ async def setup_verification(guild: discord.Guild):
             if (r.is_default() or r == ver or r.managed or r.permissions.administrator
                     or r >= guild.me.top_role):
                 continue
-            overwrites[r] = discord.PermissionOverwrite(**no_write)
+            overwrites[r] = discord.PermissionOverwrite(create_instant_invite=True, **no_write)
         if ch is None:
             ch = await guild.create_text_channel(VERIFY_CHANNEL, overwrites=overwrites,
                                                  topic="Zweryfikuj się, żeby zobaczyć serwer ✅")
