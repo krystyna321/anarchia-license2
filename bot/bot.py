@@ -257,16 +257,6 @@ async def fix_hidden_invite(guild: discord.Guild, invite: discord.Invite):
     except discord.HTTPException as e:
         print(f"[{guild.name}] Nie mogę usunąć zaproszenia {invite.code}: {e}")
     print(f"[{guild.name}] Podmieniono zaproszenie {invite.code} (#{ch.name}) -> {new.code} dla {owner}")
-    if owner and not owner.bot:
-        text = (f"🔗 Zaproszenie **{invite.code}** prowadziło na ukryty kanał (np. ticket), więc nowym "
-                f"osobom pokazywałoby się jako wygasłe. **Wyślij znajomym ten link** – od razu trafią "
-                f"na weryfikację, a zaproszenie dalej liczy się Tobie:\n{new.url}")
-        # tylko na kanale, z którego zrobiono zaproszenie (bez pisania na PV); znika po 10 min
-        try:
-            await ch.send(f"{owner.mention} {text}", delete_after=600,
-                          allowed_mentions=discord.AllowedMentions(users=[owner]))
-        except discord.HTTPException:
-            pass
 
 
 async def get_vanity_uses(guild: discord.Guild):
