@@ -714,33 +714,30 @@ async def gate_channels(guild: discord.Guild, ver: discord.Role):
         print(f"[{guild.name}] Ukryto {n} kanałów/kategorii przed niezweryfikowanymi")
 
 
-async def limit_invites_to_verify(guild: discord.Guild, ver: discord.Role):
-    """Zabiera rolom (poza adminami) prawo do zaproszeń na całym serwerze – zostaje ono tylko
-    na kanale weryfikacji. Discord robi wtedy zaproszenie właśnie tam, więc link zawsze działa."""
-    for r in guild.roles:
-        if (r.managed or r.permissions.administrator or r >= guild.me.top_role
-                or not r.permissions.create_instant_invite):
+async def allow_invites_everywhere(guild: discord.Guild, ver: discord.Role):
+    """Każdy (bez wyjątku) może robić zaproszenia na każdym kanale. Linki na kanały ukryte
+    przed niezweryfikowanymi bot i tak podmienia na kanał weryfikacji (fix_hidden_invite)."""
+    for r in (guild.default_role, ver):
+        if r.permissions.create_instant_invite or r >= guild.me.top_role:
             continue
         perms = discord.Permissions(r.permissions.value)
-        perms.create_instant_invite = False
+        perms.create_instant_invite = True
         try:
-            await r.edit(permissions=perms, reason="Zaproszenia tylko z kanału weryfikacji")
-            print(f"[{guild.name}] Rola {r.name}: zaproszenia tylko z #{VERIFY_CHANNEL}")
+            await r.edit(permissions=perms, reason="Każdy może zapraszać")
+            print(f"[{guild.name}] Rola {r.name}: może robić zaproszenia")
         except discord.HTTPException as e:
             print(f"[{guild.name}] Nie mogę zmienić roli {r.name}: {e}")
-    # kanały, które same dają prawo do zaproszeń (poza weryfikacją) – zdejmujemy to
+    # zdejmujemy blokady zaproszeń z kanałów
     for ch in guild.channels:
-        if ch.name == VERIFY_CHANNEL:
-            continue
         ow = dict(ch.overwrites)
         changed = False
         for target, o in ow.items():
-            if o.create_instant_invite and not (isinstance(target, discord.Role) and target.permissions.administrator):
+            if o.create_instant_invite is False:
                 o.create_instant_invite = None
                 changed = True
         if changed:
             try:
-                await ch.edit(overwrites=ow, reason="Zaproszenia tylko z kanału weryfikacji")
+                await ch.edit(overwrites=ow, reason="Każdy może zapraszać")
             except discord.HTTPException as e:
                 print(f"[{guild.name}] Nie mogę zmienić uprawnień #{ch.name}: {e}")
 
@@ -756,14 +753,14 @@ async def setup_verification(guild: discord.Guild):
     # zweryfikowani mogą pisać i rozmawiać (kanały tylko do czytania mają własne blokady)
     perms = discord.Permissions(ver.permissions.value)
     perms.update(**VERIFIED_PERMS)
-    perms.create_instant_invite = False   # zaproszenia tylko z kanału weryfikacji (niżej)
+    perms.create_instant_invite = True   # każdy może zapraszać
     if perms != ver.permissions:
         try:
             await ver.edit(permissions=perms, reason="Uprawnienia zweryfikowanych")
             print(f"[{guild.name}] Ustawiono uprawnienia roli {VERIFY_ROLE}")
         except discord.HTTPException as e:
             print(f"[{guild.name}] Nie mogę ustawić uprawnień roli {VERIFY_ROLE}: {e}")
-    await limit_invites_to_verify(guild, ver)
+    await allow_invites_everywhere(guild, ver)
     try:
         ch = discord.utils.get(guild.text_channels, name=VERIFY_CHANNEL)
         # tylko przycisk – żadnego pisania, wątków, plików, komend ani reakcji
