@@ -975,7 +975,41 @@ async def kosmo_webhook_cmd(interaction: discord.Interaction, nazwa: str = "KOSM
     await interaction.response.send_message(webhook_reply(url), ephemeral=True)
 
 
-@tree.command(name="kosmo-kanal-usun", description="Usuń swój kanał KOSMO (wpisz na tym kanale)")
+@tree.command(name="zaproszenie", description="Twój stały link zaproszenia (prowadzi na weryfikację)")
+@discord.app_commands.guild_only()
+async def zaproszenie_cmd(interaction: discord.Interaction):
+    """Działa na każdym kanale; link zawsze prowadzi na kanał weryfikacji i liczy się wpisującemu.
+    Odpowiedź widzi tylko wpisujący – nic nie pojawia się na kanale."""
+    guild, user = interaction.guild, interaction.user
+    target = discord.utils.get(guild.text_channels, name=VERIFY_CHANNEL)
+    if target is None:
+        return await interaction.response.send_message("❌ Nie ma kanału weryfikacji.", ephemeral=True)
+    await interaction.response.defer(ephemeral=True)
+    invite = None
+    try:
+        for inv in await guild.invites():
+            if (inv.channel and inv.channel.id == target.id and not inv.max_age and not inv.max_uses
+                    and not inv.temporary and invite_map["codes"].get(inv.code) == str(user.id)):
+                invite = inv
+                break
+    except discord.HTTPException:
+        pass
+    if invite is None:
+        try:
+            invite = await target.create_invite(max_age=0, max_uses=0, unique=True,
+                                                reason=f"/zaproszenie dla {user}")
+        except discord.HTTPException as e:
+            print(f"[{guild.name}] Nie mogę zrobić zaproszenia na #{target.name}: {e}")
+            return await interaction.followup.send("❌ Nie udało się zrobić zaproszenia.", ephemeral=True)
+        invite_map["codes"][invite.code] = str(user.id)
+        save_invite_map()
+        invite_cache.setdefault(guild.id, {})[invite.code] = (0, user)
+    await interaction.followup.send(
+        f"🔗 Twoje zaproszenie (stałe, bez limitu, liczy się Tobie – nowe osoby trafią od razu na "
+        f"weryfikację):\n{invite.url}", ephemeral=True)
+
+
+@tree.command(name="kosmo-kanal-usun",description="Usuń swój kanał KOSMO (wpisz na tym kanale)")
 @discord.app_commands.guild_only()
 async def kosmo_channel_delete_cmd(interaction: discord.Interaction):
     ch = await own_channel_or_error(interaction)
